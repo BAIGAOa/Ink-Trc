@@ -30,6 +30,8 @@ function makeFakeTTYStream(): ReadableStreamWithEncoding {
 
   const originalOn = fake.on.bind(fake);
   const originalOff = fake.off.bind(fake);
+  // EventEmitter's on/off are overloaded; the fake implements the generic
+  // signature only, so assert the wrapper to the stream's declared type.
   fake.on = ((event: string, listener: (...args: unknown[]) => void) => {
     originalOn(event, listener);
     return fake;
