@@ -2,6 +2,13 @@ import type { EventEmitter } from 'node:events';
 import type { MouseEvent, MouseEventAction } from '../types/index.js';
 import { MouseError } from '../types/index.js';
 
+function abortError(signal: AbortSignal): MouseError {
+  const reason: unknown = signal.reason;
+  return reason instanceof MouseError
+    ? reason
+    : new MouseError('The operation was aborted.');
+}
+
 /**
  * EventStreamFactory creates async generators for mouse event streams.
  *
@@ -16,7 +23,17 @@ export class EventStreamFactory {
    * Creates an event stream factory over the given emitter.
    * @param emitter The event emitter to listen for mouse events on.
    */
-  constructor(private emitter: EventEmitter) {}
+  constructor(
+    private emitter: EventEmitter,
+    private lifecycleSignal?: AbortSignal,
+  ) {}
+
+  private signalFor(signal?: AbortSignal): AbortSignal | undefined {
+    if (!this.lifecycleSignal) return signal;
+    return signal
+      ? AbortSignal.any([signal, this.lifecycleSignal])
+      : this.lifecycleSignal;
+  }
 
   /**
    * Returns an async generator that yields mouse events of a specific type.
@@ -33,8 +50,9 @@ export class EventStreamFactory {
       signal,
     }: { latestOnly?: boolean; maxQueue?: number; signal?: AbortSignal } = {},
   ): AsyncGenerator<MouseEvent> {
-    if (signal?.aborted) {
-      throw new Error('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     const queue: MouseEvent[] = [];
@@ -70,7 +88,8 @@ export class EventStreamFactory {
     };
 
     const abortHandler = (): void => {
-      const err = new MouseError('The operation was aborted.');
+      if (!effectiveSignal) return;
+      const err = abortError(effectiveSignal);
       if (rejectNext) {
         rejectNext(err);
         resolveNext = null;
@@ -82,12 +101,12 @@ export class EventStreamFactory {
 
     this.emitter.on(type, handler);
     this.emitter.on('error', errorHandler);
-    signal?.addEventListener('abort', abortHandler);
+    effectiveSignal?.addEventListener('abort', abortHandler);
 
     try {
       while (true) {
-        if (signal?.aborted) {
-          throw new MouseError('The operation was aborted.');
+        if (effectiveSignal?.aborted) {
+          throw abortError(effectiveSignal);
         }
 
         if (errorQueue.length > 0) {
@@ -114,7 +133,7 @@ export class EventStreamFactory {
     } finally {
       this.emitter.off(type, handler);
       this.emitter.off('error', errorHandler);
-      signal?.removeEventListener('abort', abortHandler);
+      effectiveSignal?.removeEventListener('abort', abortHandler);
     }
   }
 
@@ -131,8 +150,9 @@ export class EventStreamFactory {
     interval?: number;
     signal?: AbortSignal;
   } = {}): AsyncGenerator<MouseEvent> {
-    if (signal?.aborted) {
-      throw new MouseError('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     let latestEvent: MouseEvent | null = null;
@@ -176,7 +196,8 @@ export class EventStreamFactory {
     };
 
     const abortHandler = (): void => {
-      const err = new MouseError('The operation was aborted.');
+      if (!effectiveSignal) return;
+      const err = abortError(effectiveSignal);
       if (rejectNext) {
         rejectNext(err);
         resolveNext = null;
@@ -188,12 +209,12 @@ export class EventStreamFactory {
 
     this.emitter.on('move', scheduleEvent);
     this.emitter.on('error', errorHandler);
-    signal?.addEventListener('abort', abortHandler);
+    effectiveSignal?.addEventListener('abort', abortHandler);
 
     try {
       while (true) {
-        if (signal?.aborted) {
-          throw new MouseError('The operation was aborted.');
+        if (effectiveSignal?.aborted) {
+          throw abortError(effectiveSignal);
         }
 
         if (errorQueue.length > 0) {
@@ -218,7 +239,7 @@ export class EventStreamFactory {
       }
       this.emitter.off('move', scheduleEvent);
       this.emitter.off('error', errorHandler);
-      signal?.removeEventListener('abort', abortHandler);
+      effectiveSignal?.removeEventListener('abort', abortHandler);
     }
   }
 
@@ -237,8 +258,9 @@ export class EventStreamFactory {
     maxQueue?: number;
     signal?: AbortSignal;
   } = {}): AsyncGenerator<{ type: MouseEventAction; event: MouseEvent }> {
-    if (signal?.aborted) {
-      throw new Error('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     const queue: { type: MouseEventAction; event: MouseEvent }[] = [];
@@ -284,7 +306,8 @@ export class EventStreamFactory {
     this.emitter.on('error', errorHandler);
 
     const abortHandler = (): void => {
-      const err = new MouseError('The operation was aborted.');
+      if (!effectiveSignal) return;
+      const err = abortError(effectiveSignal);
       if (rejectNext) {
         rejectNext(err);
         resolveNext = null;
@@ -293,12 +316,12 @@ export class EventStreamFactory {
         errorQueue.push(err);
       }
     };
-    signal?.addEventListener('abort', abortHandler);
+    effectiveSignal?.addEventListener('abort', abortHandler);
 
     try {
       while (true) {
-        if (signal?.aborted) {
-          throw new MouseError('The operation was aborted.');
+        if (effectiveSignal?.aborted) {
+          throw abortError(effectiveSignal);
         }
 
         if (errorQueue.length > 0) {
@@ -330,7 +353,7 @@ export class EventStreamFactory {
         }
       });
       this.emitter.off('error', errorHandler);
-      signal?.removeEventListener('abort', abortHandler);
+      effectiveSignal?.removeEventListener('abort', abortHandler);
     }
   }
 }

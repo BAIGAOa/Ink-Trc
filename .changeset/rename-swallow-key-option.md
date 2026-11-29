@@ -1,7 +1,7 @@
 ---
 "@cartridge-engine/keyboard-engine": minor
 ---
-Rename the composition swallow option, fix chain restarts and screen scoping, give layer sequences priority over sibling bindings, let the mouse GC cleanup registry collect the instance, reassemble mouse reports split across reads, apply `when` to sequences that also have `focusId` or `stopsWorkingAfterLayerAppearing`, and treat real focus changes as the boundary for pending sequences.
+Rename the composition swallow option, fix chain restarts and screen scoping, give layer sequences priority over sibling bindings, let the mouse GC cleanup registry collect the instance, reassemble mouse reports split across reads, apply `when` to sequences that also have `focusId` or `stopsWorkingAfterLayerAppearing`, treat real focus changes as the boundary for pending sequences, and settle pending mouse waits when the instance is destroyed.
 
 ### Added
 None
@@ -21,6 +21,8 @@ None
 - A pending sequence now survives only while the environment it started in still holds. Real focus changes (`focusSet` to another target, `focusNext` / `focusPrev` moving, `kickFocusGroup`, `focusUnregister` removing the focused target, `activateFocusGroup` giving a group its first focus, focus-target auto-activation when a group gains its first focus, and built-in Tab rotation on pages and elements) cancel it; no-op focus calls no longer clear an in-progress sequence. Continuation also re-checks the starting `focusId` and, on pages, `stopsWorkingAfterLayerAppearing`, so a missed clearing path cannot fire a stale sequence.
 - A sequence gated off by `when` no longer starts when it also has `focusId` or `stopsWorkingAfterLayerAppearing`. Those options returned early and skipped the `when` check, so the sequence swallowed the first key and the plain binding never saw it. The gates are now ANDed, matching the documented `when` relationship.
 
+- `Mouse.destroy()` now aborts a lifecycle signal shared with the event streams and convenience methods, so a parked `eventsOf` / `stream` / `debouncedMoveEvents` iterator and `waitForClick` / `waitForInput` / `getMousePosition` reject immediately with a `MouseError` instead of hanging on listeners that `destroy()` removed. A stream created after destroy rejects immediately as well.
+
 ### Breaking Changes
 - `KeyReleaseWhenChainInterrupted` is no longer read. Rename every occurrence to `SwallowKeyWhenChainInterrupted`; the value semantics are unchanged (`true` = swallow the breaking key).
 
@@ -34,3 +36,4 @@ None
 - `src/keyboard-engine/tests/xterm-mouse/core/base/mouse-chunked-lifecycle.test.ts` drives a real `Mouse` through `pause()`/`resume()`, `disable()`/`enable()` and `destroy()`, asserting a half-received report is discarded.
 - `src/keyboard-engine/tests/engine/base/sequence-when-filter.test.ts` covers `focusId` and `stopsWorkingAfterLayerAppearing` with `when=false` on a page, the `when=true` control, and `focusId` inside a layer element.
 - `src/keyboard-engine/tests/engine/base/focus-pending-consistency.test.ts` covers no-op vs real focus changes (including unknown targets/groups and groups that already or do not yet hold focus), named groups, focus-target auto-activation, page/element Tab rotation (including not clearing a sibling element's pending), the continuation re-check, and layer appearance; `LayerManager.test.ts` expectations now use a real focus change instead of a no-op call.
+- `src/keyboard-engine/tests/xterm-mouse/core/base/mouse-destroy-settles.test.ts` starts each stream/wait, destroys the Mouse, and asserts prompt rejection with fail-fast race guards, plus the user signal path and idempotent destroy; removing the lifecycle abort or either signal wiring turns the corresponding tests red.

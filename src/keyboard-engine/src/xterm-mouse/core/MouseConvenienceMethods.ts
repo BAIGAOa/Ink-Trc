@@ -2,6 +2,13 @@ import type { EventEmitter } from 'node:events';
 import type { MouseEvent, MouseEventAction } from '../types/index.js';
 import { MouseError } from '../types/index.js';
 
+function abortError(signal: AbortSignal): MouseError {
+  const reason: unknown = signal.reason;
+  return reason instanceof MouseError
+    ? reason
+    : new MouseError('The operation was aborted.');
+}
+
 /**
  * MouseConvenienceMethods provides promise-based wrappers for common mouse event patterns.
  *
@@ -19,7 +26,15 @@ export class MouseConvenienceMethods {
   constructor(
     private emitter: EventEmitter,
     private getLastPosition: () => { x: number; y: number } | null,
+    private lifecycleSignal?: AbortSignal,
   ) {}
+
+  private signalFor(signal?: AbortSignal): AbortSignal | undefined {
+    if (!this.lifecycleSignal) return signal;
+    return signal
+      ? AbortSignal.any([signal, this.lifecycleSignal])
+      : this.lifecycleSignal;
+  }
 
   /**
    * Waits for a single click event and returns it.
@@ -35,8 +50,9 @@ export class MouseConvenienceMethods {
     timeout?: number;
     signal?: AbortSignal;
   } = {}): Promise<MouseEvent> {
-    if (signal?.aborted) {
-      throw new MouseError('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     return new Promise<MouseEvent>((resolve, reject) => {
@@ -47,7 +63,8 @@ export class MouseConvenienceMethods {
 
       const abortHandler = (): void => {
         cleanup();
-        reject(new MouseError('The operation was aborted.'));
+        if (!effectiveSignal) return;
+        reject(abortError(effectiveSignal));
       };
 
       const clickHandler = (event: MouseEvent): void => {
@@ -57,11 +74,11 @@ export class MouseConvenienceMethods {
 
       const cleanup = (): void => {
         clearTimeout(timeoutId);
-        signal?.removeEventListener('abort', abortHandler);
+        effectiveSignal?.removeEventListener('abort', abortHandler);
         this.emitter.off('click', clickHandler);
       };
 
-      signal?.addEventListener('abort', abortHandler);
+      effectiveSignal?.addEventListener('abort', abortHandler);
       this.emitter.on('click', clickHandler);
     });
   }
@@ -80,8 +97,9 @@ export class MouseConvenienceMethods {
     timeout?: number;
     signal?: AbortSignal;
   } = {}): Promise<MouseEvent> {
-    if (signal?.aborted) {
-      throw new MouseError('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     return new Promise<MouseEvent>((resolve, reject) => {
@@ -92,7 +110,8 @@ export class MouseConvenienceMethods {
 
       const abortHandler = (): void => {
         cleanup();
-        reject(new MouseError('The operation was aborted.'));
+        if (!effectiveSignal) return;
+        reject(abortError(effectiveSignal));
       };
 
       const allEvents: MouseEventAction[] = ['press', 'release', 'drag', 'wheel', 'move', 'click'];
@@ -110,13 +129,13 @@ export class MouseConvenienceMethods {
 
       const cleanup = (): void => {
         clearTimeout(timeoutId);
-        signal?.removeEventListener('abort', abortHandler);
+        effectiveSignal?.removeEventListener('abort', abortHandler);
         handlers.forEach((handler, action) => {
           this.emitter.off(action, handler);
         });
       };
 
-      signal?.addEventListener('abort', abortHandler);
+      effectiveSignal?.addEventListener('abort', abortHandler);
       allEvents.forEach((action) => {
         const handler = inputHandler(action);
         handlers.set(action, handler);
@@ -142,8 +161,9 @@ export class MouseConvenienceMethods {
     timeout?: number;
     signal?: AbortSignal;
   } = {}): Promise<{ x: number; y: number }> {
-    if (signal?.aborted) {
-      throw new MouseError('The operation was aborted.');
+    const effectiveSignal = this.signalFor(signal);
+    if (effectiveSignal?.aborted) {
+      throw abortError(effectiveSignal);
     }
 
     const cachedPosition = this.getLastPosition();
@@ -159,7 +179,8 @@ export class MouseConvenienceMethods {
 
       const abortHandler = (): void => {
         cleanup();
-        reject(new MouseError('The operation was aborted.'));
+        if (!effectiveSignal) return;
+        reject(abortError(effectiveSignal));
       };
 
       const moveHandler = (event: MouseEvent): void => {
@@ -169,11 +190,11 @@ export class MouseConvenienceMethods {
 
       const cleanup = (): void => {
         clearTimeout(timeoutId);
-        signal?.removeEventListener('abort', abortHandler);
+        effectiveSignal?.removeEventListener('abort', abortHandler);
         this.emitter.off('move', moveHandler);
       };
 
-      signal?.addEventListener('abort', abortHandler);
+      effectiveSignal?.addEventListener('abort', abortHandler);
       this.emitter.on('move', moveHandler);
     });
   }
