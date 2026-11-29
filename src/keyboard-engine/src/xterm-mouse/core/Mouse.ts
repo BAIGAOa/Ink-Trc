@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { MouseError } from "../types/index.js";
 import type {
 	ListenerFor,
 	MouseEvent,
@@ -36,6 +37,9 @@ class Mouse {
 	private readonly eventManager: MouseEventManager;
 	private readonly streamFactory: EventStreamFactory;
 	private readonly convenience: MouseConvenienceMethods;
+	// Aborted on destroy so streams and convenience waits settle instead of
+	// parking forever on listeners that destroy() removes.
+	private readonly lifecycle = new AbortController();
 
 	/**
 	 * Result type for terminal capability checks.
@@ -114,13 +118,17 @@ class Mouse {
 			pausedState,
 		);
 
-		this.streamFactory = new EventStreamFactory(this.eventManager.getEmitter());
+		this.streamFactory = new EventStreamFactory(
+			this.eventManager.getEmitter(),
+			this.lifecycle.signal,
+		);
 		// Must not capture `this`: closures in this constructor share one context,
 		// so a `this` capture here would keep the Mouse reachable from the TTY
 		// data listener and the GC cleanup registry, defeating the safety net.
 		this.convenience = new MouseConvenienceMethods(
 			this.eventManager.getEmitter(),
 			() => eventManager.getLastPosition(),
+			this.lifecycle.signal,
 		);
 	}
 
@@ -876,6 +884,9 @@ class Mouse {
 	 * ```
 	 */
 	public destroy(): void {
+		this.lifecycle.abort(
+			new MouseError("The mouse was destroyed; pending waits were cancelled."),
+		);
 		this.eventManager.clearPending();
 		this.tty.destroy();
 		this.eventManager.removeAllListeners();
