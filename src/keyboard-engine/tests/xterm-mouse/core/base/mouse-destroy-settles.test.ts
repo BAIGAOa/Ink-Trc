@@ -104,6 +104,20 @@ describe('Mouse.destroy settles pending waits', () => {
     await expect(settlesWithin(iterator.next())).rejects.toThrow(/destroyed/i);
   });
 
+  test('stream: next() after destroy rejects immediately', async () => {
+    mouse.destroy();
+
+    const iterator = mouse.stream();
+    await expect(settlesWithin(iterator.next())).rejects.toThrow(/destroyed/i);
+  });
+
+  test('debouncedMoveEvents: next() after destroy rejects immediately', async () => {
+    mouse.destroy();
+
+    const iterator = mouse.debouncedMoveEvents({ interval: 16 });
+    await expect(settlesWithin(iterator.next())).rejects.toThrow(/destroyed/i);
+  });
+
   test('stream: a parked next() rejects', async () => {
     const iterator = mouse.stream();
     const pending = iterator.next();
