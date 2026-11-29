@@ -138,6 +138,30 @@ describe('Mouse.destroy settles pending waits', () => {
     await expect(settlesWithin(pending)).rejects.toThrow(/destroyed/i);
   });
 
+  test('waitForClick: created after destroy rejects immediately', async () => {
+    mouse.destroy();
+
+    await expect(
+      settlesWithin(mouse.waitForClick({ timeout: 60_000 })),
+    ).rejects.toThrow(/destroyed/i);
+  });
+
+  test('waitForInput: created after destroy rejects immediately', async () => {
+    mouse.destroy();
+
+    await expect(
+      settlesWithin(mouse.waitForInput({ timeout: 60_000 })),
+    ).rejects.toThrow(/destroyed/i);
+  });
+
+  test('getMousePosition: created after destroy rejects immediately', async () => {
+    mouse.destroy();
+
+    await expect(
+      settlesWithin(mouse.getMousePosition({ timeout: 60_000 })),
+    ).rejects.toThrow(/destroyed/i);
+  });
+
   test('waitForClick: rejects without waiting for the timeout', async () => {
     const pending = mouse.waitForClick({ timeout: 60_000 });
     await tick();
