@@ -32,6 +32,12 @@ export class MouseReportFilter {
 	 *          swallowed; `false` when it is normal keyboard input.
 	 */
 	consume(input: string): boolean {
+		if (input === "") {
+			return false;
+		}
+		if (this._buffer !== "" && input.startsWith("[<")) {
+			this._buffer = "";
+		}
 		if (this._buffer === "" && !input.startsWith("[<")) {
 			return false;
 		}
